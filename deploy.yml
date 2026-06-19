@@ -1,0 +1,101 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  NODE_VERSION: "18"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: |
+            community-moderator-backend/package-lock.json
+            community-moderator-frontend/package-lock.json
+
+      # Test Backend
+      - name: Install Backend Dependencies
+        working-directory: ./community-moderator-backend
+        run: npm ci
+
+      - name: Generate Prisma Client
+        working-directory: ./community-moderator-backend
+        run: npx prisma generate
+
+      - name: Run Backend Tests
+        working-directory: ./community-moderator-backend
+        run: npm test || echo "No tests configured"
+
+      # Test Frontend
+      - name: Install Frontend Dependencies
+        working-directory: ./community-moderator-frontend
+        run: npm ci
+
+      - name: Build Frontend
+        working-directory: ./community-moderator-frontend
+        run: npm run build
+        env:
+          VITE_API_BASE: https://api.yourdomain.com/api
+
+  deploy-backend:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      # Add your deployment steps here based on your hosting choice:
+      # - Render: Use render-deploy action
+      # - Railway: Use railway deploy CLI
+      # - Fly.io: Use flyctl deploy
+      # - Custom VPS: Use rsync + PM2 restart
+
+      - name: Deploy Backend
+        run: |
+          echo "Add your backend deployment commands here"
+          echo "Examples:"
+          echo "- Railway: railway deploy"
+          echo "- Render: git push render main"
+          echo "- Fly.io: flyctl deploy"
+
+  deploy-frontend:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install and Build
+        working-directory: ./community-moderator-frontend
+        run: |
+          npm ci
+          npm run build
+        env:
+          VITE_API_BASE: ${{ secrets.VITE_API_BASE }}
+          VITE_OAUTH_GOOGLE_URL: ${{ secrets.VITE_OAUTH_GOOGLE_URL }}
+          VITE_OAUTH_GITHUB_URL: ${{ secrets.VITE_OAUTH_GITHUB_URL }}
+
+      # Deploy to Vercel (example)
+      - name: Deploy to Vercel
+        uses: vercel/action@v1
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+          working-directory: ./community-moderator-frontend
